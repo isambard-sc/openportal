@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Fixed
+
+- **Slurm usage and reservation reports survive a job name that is not
+  UTF-8.** `sacct` passes through whatever bytes users put in job names,
+  comments and working directories, and a single one that was not valid UTF-8
+  made the whole of `sacct`'s output unreadable, so that day's report (or
+  `get_reservation_report` run) failed with "Could not parse output". Invalid
+  bytes are now replaced with U+FFFD (`�`) and a warning says where the
+  first one was, so the job can be found. Nothing OpenPortal reads from that
+  output is free text, so the replacement changes no figures.
+- **A failure no longer logs the whole of `sacct`'s output.** On a parse error
+  the agent logged every byte of the output, as a list of numbers: tens of
+  megabytes for a busy day, taking minutes. It now logs the output's size and
+  a few hundred characters around the error.
+
 ## [0.95.0] - 2026-11-24
 
 ### Added

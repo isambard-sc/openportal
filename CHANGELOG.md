@@ -45,6 +45,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   bytes are now replaced with U+FFFD (`�`) and a warning says where the
   first one was, so the job can be found. Nothing OpenPortal reads from that
   output is free text, so the replacement changes no figures.
+- **An empty usage report prints its total as `0`, not `0 seconds`.** An empty
+  report (for example, from a resource asked about an award it does not hold)
+  deliberately has no unit, and a report with no unit printed its figures as
+  time - confusing for a site that reports in money. Non-zero figures in a
+  report from before units still print as durations.
 - **A failure no longer logs the whole of `sacct`'s output.** On a parse error
   the agent logged every byte of the output, as a list of numbers: tens of
   megabytes for a busy day, taking minutes. It now logs the output's size and

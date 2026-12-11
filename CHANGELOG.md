@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Changed
+
+- **Agents offer a post-quantum key exchange on `wss://` connections**
+  ([isambard-sc/openportal#50](https://github.com/isambard-sc/openportal/issues/50)).
+  The TLS handshake between an agent and the proxy terminating TLS in front
+  of its peer now offers the hybrid X25519MLKEM768 group first, using rustls's
+  `aws-lc-rs` provider in place of `ring`, and falls back to X25519 with a
+  proxy that does not support it, so nothing needs configuring and older
+  proxies keep working. Each connection logs the key exchange it negotiated.
+  Whether a connection is post-quantum depends on the proxy: Caddy 2.10 or
+  later, or nginx built against OpenSSL 3.5 or later -
+  `docs/specifications/security-model.md` §2.6 has the details. This changes
+  only the TLS layer: OpenPortal's own messages are still protected by the
+  pre-shared keys, and no key exchange is added to its protocol.
+
 ### Fixed
 
 - **Slurm usage and reservation reports survive a job name that is not

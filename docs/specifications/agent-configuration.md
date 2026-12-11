@@ -42,7 +42,7 @@ key  = "ENV_VAR_NAME"
 | Field | Type | Description |
 |-------|------|-------------|
 | `name` | string | Agent name. Alphanumeric, `-`, `_` only. Used as the agent's identity in the network. |
-| `url` | string | Public WebSocket URL peers will connect to, e.g. `wss://hpc.example.com:8042`. |
+| `url` | string | Public WebSocket URL peers will connect to, e.g. `wss://hpc.example.com:8042`. TLS for a `wss://` URL is terminated by a proxy in front of the agent; which proxies give a post-quantum key exchange is in [security-model.md](security-model.md) §2.6. |
 | `ip` | string | IP address to bind the WebSocket listener to. A single IPv4 or IPv6 address (not a range or list - see the note below). |
 | `port` | integer | Port to bind the WebSocket listener to. |
 | `heathcheck_port` | integer (optional) | If set, a minimal HTTP health endpoint is exposed on this port (responds `200 OK` to `GET /`). |

@@ -136,6 +136,43 @@ accepted, deliberate trade-off.
 
 ---
 
+### 2.6 Transport TLS, and Post-Quantum Key Exchange
+
+Agents listen on plain `ws://`; TLS for a `wss://` URL is terminated by a proxy
+in front of the agent (an ingress controller, Caddy, nginx, a tunnel). The
+agent dialling out to that URL makes an ordinary TLS connection to the proxy,
+and the TLS handshake agrees its own keys, as every TLS handshake does. That is
+separate from, and underneath, everything in §2.4 and §2.5: OpenPortal's
+messages are protected by the pre-shared keys whether or not TLS is there, and
+nothing in TLS carries OpenPortal key material.
+
+Agents offer the **hybrid post-quantum key exchange X25519MLKEM768** first in
+that handshake, and fall back to classical X25519 (or P-256 / P-384) with a
+proxy that does not support it, so no configuration is needed on the agent's
+side and an older proxy still works. Whether a connection is post-quantum is
+therefore decided by the proxy:
+
+| TLS terminator | Offers X25519MLKEM768 |
+|---|---|
+| Caddy | 2.10 or later, by default |
+| nginx | When built against OpenSSL 3.5 or later (the default group list then includes it); with an older OpenSSL it cannot |
+| ingress-nginx | With an OpenSSL 3.5+ build, set `ssl-ecdh-curve: "X25519MLKEM768:X25519:prime256v1:secp384r1"` in the controller's ConfigMap |
+| Anything else | If its TLS library supports ML-KEM hybrids and they are enabled |
+
+Each outbound connection logs what it negotiated, e.g.
+`TLS to wss://allocator.example.org:8040/: TLSv1_3 with X25519MLKEM768 key exchange`.
+To check a proxy directly, from a machine with OpenSSL 3.5 or later:
+`openssl s_client -connect <host>:<port> -groups X25519MLKEM768`, which fails if
+the proxy cannot negotiate it.
+
+**What this protects.** OpenPortal's message contents are encrypted with
+256-bit symmetric keys, which a quantum computer does not break the way it
+breaks elliptic-curve Diffie-Hellman, so the contents do not depend on TLS. A
+post-quantum TLS handshake protects the outer layer against traffic recorded now
+and decrypted later: the TLS session itself, which carries the connection's
+handshake and the sizes and timing of its messages. It is defence in depth, not
+a change to §2.5 - it adds no in-band exchange of OpenPortal key material.
+
 ## 3. Key Provisioning: the Invite Model
 
 Keys are provisioned out-of-band using **invite files**. No key material is

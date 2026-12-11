@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   only the TLS layer: OpenPortal's own messages are still protected by the
   pre-shared keys, and no key exchange is added to its protocol.
 
+### Security
+
+- **`serde_json` 1.0.157 or later is required**, for RUSTSEC-2026-0650 (a stack
+  overflow when parsing JSON from untrusted input), RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0659. A fresh build already picked up the fixed release; the
+  minimum version is raised so that no build can resolve an affected one.
+
 ### Fixed
 
 - **Slurm usage and reservation reports survive a job name that is not

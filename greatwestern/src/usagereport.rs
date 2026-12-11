@@ -5833,7 +5833,7 @@ mod tests {
         assert!(!hours.contains("hours"), "{hours}");
 
         let mut portal = UsageReport::new(&PortalIdentifier::parse("allocator").unwrap());
-        portal.set_report(empty);
+        portal.set_report(empty).unwrap();
         let printed = portal.to_string();
         assert!(printed.ends_with("Total: 0\n"), "{printed}");
         assert!(!printed.contains("second"), "{printed}");

@@ -422,18 +422,6 @@ def _answer_for_state(award: store.Award) -> openportal.ProjectMapping:
     return _mapping(award)
 
 
-def _username(email: str) -> str:
-    """
-    A portal-level username from an email address.
-
-    `UserIdentifier` is `username.project.portal` and each part is restricted to
-    `[A-Za-z0-9_-]`, so the local part of the address is sanitised rather than
-    used raw.
-    """
-    local = email.split("@", 1)[0]
-    return "".join(c if c.isalnum() or c in "_-" else "-" for c in local) or "user"
-
-
 # --------------------------------------------------------------------------
 # §4.1 Awards
 # --------------------------------------------------------------------------
@@ -885,8 +873,12 @@ def build_usage_report(
             for email, hours in per_user.items():
                 # `add_mapping` records which portal user each local name
                 # belongs to. At the portal layer the local name is the
-                # member's email.
-                user = openportal.UserIdentifier(f"{_username(email)}.{local_project}")
+                # member's email; the username is this site's own, unique
+                # across the site, so `username.project.portal` names one
+                # person - see `store.username_for`.
+                user = openportal.UserIdentifier(
+                    f"{store.username_for(email)}.{local_project}"
+                )
                 report.add_mapping(
                     openportal.UserMapping(f"{user}:{email}:{local_project}")
                 )

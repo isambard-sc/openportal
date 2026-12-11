@@ -664,6 +664,17 @@ Compute usage for a single project over a date range, indexed by calendar date.
 Queue waits, runtimes and the other job statistics in a daily report are seconds
 of real time, whatever `usage_unit` is.
 
+**What "local username" means depends on where the report comes from.** The
+example above is what the Slurm agent reports for a cluster: Unix account names
+(`alice_hpc`), mapped from OpenPortal identifiers in the portal's namespace.
+Between portals - a site portal answering an awarding portal - the local name is
+the member's **email address**, and the identifiers are in the awarding
+portal's namespace (`alice.myaward1.allocator` → `alice@example.ac.uk`). A person
+with several accounts on a site is reported once, under their email, with their
+usage added together. See the
+[three tiers of identifiers](../architecture/06-greatwestern.md#three-tiers-of-identifiers)
+and [site-portal-api.md §4.2](site-portal-api.md#42-members).
+
 **A report from before units** has no `usage_unit`. It reads, totals and passes
 on as before, but no figures can be added to it until its unit is declared
 (`set_unit`, or `set_time_unit` for a time unit). Reports combine only in the

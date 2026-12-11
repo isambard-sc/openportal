@@ -46,6 +46,8 @@ Four design choices worth copying even so:
 from __future__ import annotations
 
 import datetime
+import hashlib
+import itertools
 import json
 import os
 import tempfile
@@ -125,6 +127,80 @@ def _write_atomically(path: Path, data: dict[str, Any]) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+# --------------------------------------------------------------------------
+# Usernames
+# --------------------------------------------------------------------------
+
+#: Room for a `_N` suffix within a 64-character identifier component.
+_USERNAME_BASE_MAX = 50
+
+
+def _username_base(email: str) -> str:
+    """The name a member would get if it were free: their address's local
+    part, with anything an identifier cannot hold replaced by `-`."""
+    local = email.split("@", 1)[0]
+    base = "".join(
+        c if c.isascii() and (c.isalnum() or c in "_-") else "-" for c in local
+    )
+    return base.lstrip("-")[:_USERNAME_BASE_MAX] or "user"
+
+
+def username_for(email: str) -> str:
+    """
+    This site's username for a member, allocated the first time it is asked
+    for and the same ever after.
+
+    **Choosing usernames is the site's business, not OpenPortal's.** What the
+    contract needs is that a username is unique within a project, so that
+    `username.project.portal` names exactly one person (site-portal-api.md
+    §4.2). Most sites go further and make usernames unique across the whole
+    site, and so does this one: the first `alice@...` to appear gets `alice`,
+    the next `alice@...` - from another institution - gets `alice_1`, and so
+    on. A person on several projects has the same username on each.
+
+    Taking a name is an exclusive file creation, so two workers can never both
+    take one: the claim is written in full to a temporary file and then
+    hard-linked into place, which fails if the name is already there.
+    """
+    address = email.strip().lower()
+    by_email = (
+        STATE_DIR
+        / "usernames"
+        / "by-email"
+        / hashlib.sha256(address.encode()).hexdigest()
+    )
+
+    if by_email.exists():
+        return by_email.read_text().strip()
+
+    by_name = STATE_DIR / "usernames" / "by-name"
+    by_name.mkdir(parents=True, exist_ok=True)
+
+    base = _username_base(address)
+
+    for n in itertools.count():
+        name = base if n == 0 else f"{base}_{n}"
+        claim = by_name / name
+
+        fd, tmp = tempfile.mkstemp(dir=by_name, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as handle:
+                handle.write(address)
+            os.link(tmp, claim)
+        except FileExistsError:
+            # taken - by someone else, or by another worker for this address
+            if claim.read_text().strip() != address:
+                continue
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
+        by_email.parent.mkdir(parents=True, exist_ok=True)
+        by_email.write_text(name)
+        return name
+
+    raise AssertionError("unreachable")
 
 
 def _as_date(value: str | None) -> datetime.date | None:

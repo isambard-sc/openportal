@@ -542,6 +542,40 @@ class SitePortalTest {
     // ---- usage reports -----------------------------------------------------
 
     @Test
+    void usernames_are_unique_across_the_site() {
+        // The site chooses usernames; what the contract needs is that
+        // `username.project.portal` names one person. This site makes them
+        // unique across the whole site.
+        assertEquals("jsmith", store.usernameFor("jsmith@ed.ac.uk"));
+        assertEquals("jsmith_1", store.usernameFor("jsmith@cam.ac.uk"));
+        assertEquals("jsmith", store.usernameFor("jsmith@ed.ac.uk"));
+        assertEquals("jsmith", store.usernameFor("JSmith@ED.ac.uk"));
+        assertEquals("j-smith-caf-", store.usernameFor("j.smith+café@ed.ac.uk"));
+
+        // ...so two members with the same local part are two people in a report
+        portal.addOffering(OFFERING, List.of("standard"), AGREED);
+        created(details());
+
+        LocalDate today = LocalDate.now();
+        approve(LOCAL, today);
+
+        Map<String, Double> perUser = new LinkedHashMap<>();
+        perUser.put("jsmith@ed.ac.uk", 1.0);
+        perUser.put("jsmith@cam.ac.uk", 2.0);
+        setUsage(LOCAL, Map.of(today, perUser));
+
+        ProjectUsageReport report = portal.answer(job("get_usage_report " + AWARD + " today"))
+                .result(ProjectUsageReport::fromJson).orElseThrow();
+
+        Map<String, String> mapping = new java.util.TreeMap<>();
+        report.userMapping().forEach((user, email) -> mapping.put(user.toString(), email));
+
+        assertEquals(Map.of(
+                "jsmith." + AWARD, "jsmith@ed.ac.uk",
+                "jsmith_1." + AWARD, "jsmith@cam.ac.uk"), mapping);
+    }
+
+    @Test
     void a_usage_report_is_converted_into_the_awards_unit_and_their_namespace() {
         portal.addOffering(OFFERING, List.of("standard"), AGREED);
         created(details());

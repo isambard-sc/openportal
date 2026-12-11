@@ -769,6 +769,10 @@ be told to change it on every cycle.
 A `UserMapping` is `<user_id>:<local_user>:<local_group>`, e.g.
 `alice.myaward1.allocator:alice@example.ac.uk:myaward1.allocator`.
 
+"Local" here means local to the portal that **answers**: `local_user` and
+`local_group` are its names for the member and the project, and `user_id` is the
+member's identifier in the namespace of the portal that asked.
+
 At the portal layer the member's **email address is the `local_user`** — a
 portal has no Unix accounts to name, and the email is the portal-level
 equivalent. This is supported explicitly: `local_user` accepts either a Unix
@@ -799,6 +803,30 @@ to the awarding portal's spelling.
 
 So populate `AwardDetails.members` whether or not you implement `get_users`:
 that is the route callers actually read today.
+
+#### Usernames are yours to choose, and must be unique within a project
+
+The username in `alice.myaward1.allocator` - the part before the first `.` - is
+chosen by the site. How is your own business: OpenPortal neither assigns nor
+checks usernames. What the contract needs is only that **a username is unique
+within a project**, so that `username.project.portal` names exactly one person
+and there is a one-to-one mapping between it and the member's email address
+for that project. The same person on several projects has several identifiers,
+one per project, all mapping to the same email.
+
+Most sites get this by making usernames unique across the whole site, which
+also means a person keeps one username everywhere. The example portals do this:
+the first `alice@...` they see is `alice`, the next `alice@...`, from another
+institution, is `alice_1`, and so on, kept in a small table so the answer never
+changes (`store.username_for` in Python, `Store.usernameFor` in Java). Deriving
+the name from the address alone is **not** enough: `alice@ed.ac.uk` and
+`alice@cam.ac.uk` would collide, and one of them would lose their mapping.
+
+**What the awarding portal does with these mappings.** It records them and can
+show them, so both sides can see who is who; it does not translate with them.
+Every request it sends names its own award, and every figure you return is
+already in its terms (§4.1.1, §4.3). `waldur-mastermind` does not use the
+`users` map of a usage report.
 
 ### 4.3 Usage and storage reports
 

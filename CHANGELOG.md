@@ -45,6 +45,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   bytes are now replaced with U+FFFD (`�`) and a warning says where the
   first one was, so the job can be found. Nothing OpenPortal reads from that
   output is free text, so the replacement changes no figures.
+- **The example site portals give each member a unique username.** They built
+  a member's username from the part of their email address before the `@`, so
+  `alice@ed.ac.uk` and `alice@cam.ac.uk` were both `alice`, and one of them lost
+  their mapping in a usage report. Usernames are now unique across the site, as
+  most sites make them: the first `alice` keeps `alice`, the next is `alice_1`,
+  kept in a small table so a member's name never changes. The site portal API
+  now says that choosing usernames is the site's business, that a username must
+  be unique within a project, and what the awarding portal does with the
+  mappings; `json-types.md` says which tier its examples come from.
 - **An empty usage report prints its total as `0`, not `0 seconds`.** An empty
   report (for example, from a resource asked about an award it does not hold)
   deliberately has no unit, and a report with no unit printed its figures as

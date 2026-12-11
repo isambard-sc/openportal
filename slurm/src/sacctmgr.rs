@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: © 2024 Christopher Woods <Christopher.Woods@bristol.ac.uk>
 // SPDX-License-Identifier: MIT
 
-use anyhow::Context;
 use anyhow::Result;
 use bradshaw::Utc;
 use greatwestern::grammar::{DateRange, ProjectIdentifier, ProjectMapping, UserMapping};
@@ -167,26 +166,15 @@ impl LockedRunner {
         };
 
         if output.status.success() {
-            let output = match String::from_utf8(output.stdout.clone()) {
-                Ok(output) => output,
-                Err(e) => {
-                    tracing::error!("Could not parse output: {}", e);
-                    tracing::error!("Output: {:?}", output.stdout);
-                    return Err(Error::Call("Could not parse output".to_string()));
-                }
-            };
-
-            Ok(output)
+            Ok(decode_output(cmd, output.stdout))
         } else {
-            tracing::error!(
-                "Command {:?} failed: {}",
-                cmd,
-                String::from_utf8(output.stderr.clone()).context("Could not parse error")?
-            );
+            let stderr = decode_output(cmd, output.stderr);
+            let stderr = stderr.trim();
+            tracing::error!("Command {:?} failed: {}", cmd, excerpt(stderr, 0));
             Err(Error::Call(format!(
                 "Command {:?} failed: {}",
                 cmd,
-                String::from_utf8(output.stderr).context("Could not parse error")?
+                excerpt(stderr, 0)
             )))
         }
     }
@@ -214,12 +202,93 @@ impl LockedRunner {
                 Ok(output)
             }
             Err(e) => {
-                tracing::error!("Could not parse json: {}", e);
-                tracing::error!("Output: {:?}", output);
-                Err(Error::Call("Could not parse json".to_string()))
+                let at = byte_offset(&output, e.line(), e.column());
+                tracing::error!(
+                    "Could not parse the JSON output of {:?} ({} bytes): {}. Near the error: {:?}",
+                    cmd,
+                    output.len(),
+                    e,
+                    excerpt(&output, at)
+                );
+                Err(Error::Call(format!("Could not parse json: {}", e)))
             }
         }
     }
+}
+
+/// How much of a command's output to quote either side of a point of interest.
+/// Never the whole output: `sacct --json` for a busy day is tens of megabytes,
+/// and logging all of it took minutes.
+const EXCERPT_CONTEXT: usize = 200;
+
+/// Decode a command's output as UTF-8, replacing any invalid bytes with
+/// U+FFFD rather than failing.
+///
+/// `sacct` passes through whatever bytes users put into job names, comments
+/// and working directories, so one job submitted from a non-UTF-8 locale used
+/// to make a whole day's accounting unreadable. Nothing OpenPortal reads from
+/// that output is free text - it is numbers, times and Slurm's own account,
+/// user and partition names - so a replaced character in someone's job name
+/// changes nothing it uses. It is logged, with where it was, so the job can be
+/// found.
+fn decode_output(cmd: &[String], bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(e) => {
+            let first = e.utf8_error().valid_up_to();
+            let bytes = e.into_bytes();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+
+            tracing::warn!(
+                "The output of {:?} is not valid UTF-8 (first invalid byte at {} of {}); \
+                 invalid bytes have been replaced with U+FFFD. Near the first: {:?}",
+                cmd,
+                first,
+                bytes.len(),
+                excerpt(&text, first)
+            );
+
+            text
+        }
+    }
+}
+
+/// Up to `EXCERPT_CONTEXT` bytes of `text` either side of byte `at`, with
+/// `…` where it was cut.
+fn excerpt(text: &str, at: usize) -> String {
+    let floor = |mut i: usize| {
+        i = i.min(text.len());
+        while i > 0 && !text.is_char_boundary(i) {
+            i -= 1;
+        }
+        i
+    };
+
+    let at = at.min(text.len());
+    let start = floor(at.saturating_sub(EXCERPT_CONTEXT));
+    let end = floor(at.saturating_add(EXCERPT_CONTEXT));
+
+    format!(
+        "{}{}{}",
+        if start > 0 { "…" } else { "" },
+        text.get(start..end).unwrap_or(""),
+        if end < text.len() { "…" } else { "" }
+    )
+}
+
+/// The byte offset of a 1-based `line` and `column`, as `serde_json` reports
+/// an error position (0 if the line is past the end).
+fn byte_offset(text: &str, line: usize, column: usize) -> usize {
+    let mut offset = 0;
+
+    for (index, content) in text.split_inclusive('\n').enumerate() {
+        if index + 1 == line {
+            return offset + column.saturating_sub(1).min(content.len());
+        }
+        offset += content.len();
+    }
+
+    0
 }
 
 /// The default timeout (30 seconds)
@@ -3109,6 +3178,58 @@ pub async fn cancel_pending_project_jobs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One job named in Latin-1 (`caf\xe9`) used to make the whole of
+    /// `sacct --json`'s output unreadable, and so the whole day's report.
+    #[test]
+    fn test_invalid_utf8_in_sacct_output_is_replaced_not_fatal() {
+        let mut bytes = br#"{"jobs": [{"name": "caf"#.to_vec();
+        bytes.push(0xe9);
+        bytes.extend_from_slice(br#"", "job_id": 42}]}"#);
+
+        let cmd = vec!["sacct".to_string(), "--json".to_string()];
+        let text = decode_output(&cmd, bytes);
+
+        assert_eq!(
+            text,
+            "{\"jobs\": [{\"name\": \"caf\u{FFFD}\", \"job_id\": 42}]}"
+        );
+
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["jobs"][0]["job_id"], 42);
+
+        // valid output is passed through untouched
+        assert_eq!(decode_output(&cmd, "naïve".as_bytes().to_vec()), "naïve");
+    }
+
+    #[test]
+    fn test_excerpt_is_bounded() {
+        let long = "x".repeat(10_000);
+        let quoted = excerpt(&long, 5_000);
+        assert_eq!(
+            quoted.chars().filter(|c| *c == 'x').count(),
+            2 * EXCERPT_CONTEXT
+        );
+        assert!(quoted.starts_with('…') && quoted.ends_with('…'));
+
+        assert_eq!(excerpt("short", 2), "short");
+        assert_eq!(excerpt("short", 1_000), "short");
+
+        // never splits a character
+        let wide = "é".repeat(1_000);
+        let quoted = excerpt(&wide, 501);
+        assert!(quoted.trim_matches('…').chars().all(|c| c == 'é'));
+    }
+
+    #[test]
+    fn test_byte_offset_of_a_json_error() {
+        let text = "{\n  \"a\": 1,\n  oops\n}";
+        let e = serde_json::from_str::<serde_json::Value>(text).unwrap_err();
+        let at = byte_offset(text, e.line(), e.column());
+        assert!(text[..at].ends_with("  "), "{:?}", &text[..at]);
+        assert!(text[at..].starts_with("oops"), "{:?}", &text[at..]);
+        assert_eq!(byte_offset(text, 99, 1), 0);
+    }
     use crate::slurm::test_fixture::*;
     use crate::slurm::Attempt;
 

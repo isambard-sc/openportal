@@ -17,6 +17,7 @@ pub mod command;
 pub mod config;
 pub use crypto::{constant_time_eq, Key, SecretKey, Signature};
 pub use error::Error;
+pub use eventloop::install_crypto_provider;
 pub use eventloop::run;
 pub use exchange::disconnect;
 pub use exchange::is_soft_restart_in_progress;

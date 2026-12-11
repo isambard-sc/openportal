@@ -23,6 +23,7 @@ use tokio::sync::RwLock as TokioRwLock;
 use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::protocol::Message as TokioMessage;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::MaybeTlsStream;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::handshake::server::{
     ErrorResponse as HandshakeErrorResponse, Request as HandshakeRequest,
@@ -201,6 +202,26 @@ impl ConnectionState {
 
     fn register_activity(&mut self) {
         self.last_activity = bradshaw::Utc::now();
+    }
+}
+
+/// Log which TLS key exchange a `wss://` connection negotiated, so an operator
+/// can see whether it is post-quantum (`X25519MLKEM768`) - which depends on the
+/// proxy that terminates TLS in front of the peer. A plain `ws://` connection
+/// has no TLS to report.
+fn log_tls_key_exchange(url: &impl std::fmt::Display, stream: &MaybeTlsStream<TcpStream>) {
+    if let MaybeTlsStream::Rustls(tls) = stream {
+        let (_, connection) = tls.get_ref();
+
+        tracing::info!(
+            "TLS to {}: {:?} with {} key exchange",
+            url,
+            connection.protocol_version(),
+            connection
+                .negotiated_key_exchange_group()
+                .map(|group| format!("{:?}", group.name()))
+                .unwrap_or_else(|| "an unknown".to_owned())
+        );
     }
 }
 
@@ -756,6 +777,8 @@ impl Connection {
                 return Err(Error::Any(e.into()));
             }
         };
+
+        log_tls_key_exchange(&url, socket.get_ref());
 
         // Split the WebSocket stream into incoming and outgoing parts
         let (mut outgoing, mut incoming) = socket.split();

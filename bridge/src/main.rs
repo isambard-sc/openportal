@@ -670,11 +670,17 @@ async fn deliver_notification(notification_url: &Option<Url>, notification: &Not
 
     let notification_id = notification.id().to_string();
 
-    let client = match Client::builder()
-        .danger_accept_invalid_certs(should_allow_invalid_certs())
-        .timeout(Duration::from_secs(10))
-        .build()
-    {
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    let client = match paddington::install_crypto_provider()
+        .map_err(|e| e.to_string())
+        .and_then(|()| {
+            Client::builder()
+                .danger_accept_invalid_certs(should_allow_invalid_certs())
+                .timeout(Duration::from_secs(10))
+                .build()
+                .map_err(|e| e.to_string())
+        }) {
         Ok(c) => c,
         Err(e) => {
             tracing::error!("Failed to build HTTP client for notification: {}", e);
@@ -860,6 +866,9 @@ pub async fn signal_web_portal(signal_url: &Option<Url>, job: &Job) -> Result<()
         let job_id = job.id().to_string();
         let mut attempts = 0;
 
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come first.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
         let client = Client::builder()
             .danger_accept_invalid_certs(should_allow_invalid_certs())
             .timeout(Duration::from_secs(60))

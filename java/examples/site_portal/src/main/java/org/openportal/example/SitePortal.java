@@ -440,37 +440,6 @@ public final class SitePortal {
         return reason == null || reason.isBlank() ? fallback : reason;
     }
 
-    /**
-     * A portal-level username from an email address.
-     *
-     * <p>{@link UserIdentifier} is {@code username.project.portal} and each part
-     * is restricted to {@code [A-Za-z0-9_-]}, so the local part of the address
-     * is sanitised rather than used raw.
-     */
-    static String username(String email) {
-        String local = email.split("@", 2)[0];
-        StringBuilder name = new StringBuilder();
-
-        for (int i = 0; i < local.length(); i++) {
-            char c = local.charAt(i);
-            boolean ok = (c >= 'A' && c <= 'Z')
-                    || (c >= 'a' && c <= 'z')
-                    || (c >= '0' && c <= '9')
-                    || c == '_'
-                    || c == '-';
-
-            name.append(ok ? c : '-');
-        }
-
-        // `-` cannot start an identifier component, and an address whose whole
-        // local part sanitises away would leave nothing at all.
-        while (name.length() > 0 && name.charAt(0) == '-') {
-            name.deleteCharAt(0);
-        }
-
-        return name.length() == 0 ? "user" : name.toString();
-    }
-
     // ----------------------------------------------------------------------
     // §4.1 Awards
     // ----------------------------------------------------------------------
@@ -957,9 +926,11 @@ public final class SitePortal {
 
                     // The mapping records which portal user each local name
                     // belongs to. At the portal layer the local name is the
-                    // member's email.
+                    // member's email; the username is this site's own, unique
+                    // across the site, so `username.project.portal` names one
+                    // person - see Store.usernameFor.
                     UserIdentifier user = UserIdentifier.parse(
-                            username(email) + "." + localProject);
+                            store.usernameFor(email) + "." + localProject);
                     report.addMapping(UserMapping.parse(
                             user + ":" + email + ":" + localProject));
 

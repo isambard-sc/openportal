@@ -111,7 +111,9 @@ was time, 3600 counts per hour of the award's unit, except a cloud site's, which
 were micro-units.
 
 - **They still read, total, print and pass on.** Printing shows a duration, as
-  before.
+  before - except a zero, which prints as a bare `0`. An empty report has no unit
+  on purpose, since it claims nothing about what it would have been in, and
+  "0 seconds" read as time even for a site that reports in money.
 - **Nothing can be added to one until its unit is declared.** `add_report`,
   `set_report` and `convert` refuse. This forces new code to state a unit, and
   forces a cached legacy report to be declared before it is extended.

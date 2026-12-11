@@ -2689,16 +2689,32 @@ pub struct ProjectUsageReport {
     users: HashMap<UserIdentifier, String>,
 }
 
+/// A figure from a report with no unit, for display.
+///
+/// A non-zero figure in such a report is from before units, and every one of
+/// those was time, so `as_time` prints it as a duration. A zero is printed as a
+/// bare `0`: it is what an empty report totals, and an empty report deliberately
+/// claims no unit - printed as "0 seconds" it read as time even for a site that
+/// reports in money.
+fn unitless(usage: Usage, as_time: impl Fn(Usage) -> String) -> String {
+    if usage.is_zero() {
+        "0".to_string()
+    } else {
+        as_time(usage)
+    }
+}
+
 impl std::fmt::Display for ProjectUsageReport {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         writeln!(f, "{}", self.project())?;
 
         // Consumption in the report's unit; a report from before units is
-        // time, as every such report was, and prints as a duration.
+        // time, as every such report was, and prints as a duration - except a
+        // zero, which claims nothing about its unit (see `unitless`).
         let amount = |usage: Usage| -> String {
             match &self.usage_unit {
                 Some(unit) => Amount::new(usage, unit).to_string(),
-                None => usage.as_duration().to_string(),
+                None => unitless(usage, |u| u.as_duration().to_string()),
             }
         };
 
@@ -2892,7 +2908,7 @@ impl std::fmt::Display for ProjectUsageReportHoursDisplay<'_> {
         let amount = |usage: Usage| -> String {
             match &report.usage_unit {
                 Some(unit) => format!("{:.3}", Amount::new(usage, unit)),
-                None => usage.in_hours().to_string(),
+                None => unitless(usage, |u| u.in_hours().to_string()),
             }
         };
 
@@ -5120,9 +5136,11 @@ impl std::fmt::Display for UsageReport {
         // one unit - or none is, a report from before units, which was time.
         match self.total() {
             Some(total) => writeln!(f, "Total: {}", total),
-            None if self.reports.values().all(|r| r.unit().is_none()) => {
-                writeln!(f, "Total: {}", self.total_usage().as_duration())
-            }
+            None if self.reports.values().all(|r| r.unit().is_none()) => writeln!(
+                f,
+                "Total: {}",
+                unitless(self.total_usage(), |u| u.as_duration().to_string())
+            ),
             None => writeln!(f, "Total: not shown - the projects are in different units"),
         }
     }
@@ -5796,6 +5814,29 @@ mod tests {
         let printed = report.to_string();
         assert!(printed.contains("Total: 3.200000 GBP"), "{printed}");
         assert!(!printed.contains("days"), "{printed}");
+    }
+
+    /// An empty report has no unit, deliberately - it claims nothing about
+    /// what it would have been in - so its total prints as a bare 0, not as
+    /// "0 seconds", which read as time even for a site that reports in money.
+    #[test]
+    fn test_an_empty_report_without_a_unit_prints_zero() {
+        let project = ProjectIdentifier::parse("myaward1.allocator").unwrap();
+        let empty = ProjectUsageReport::new(&project);
+        assert_eq!(empty.unit(), None);
+
+        let printed = empty.to_string();
+        assert!(printed.ends_with("Total: 0\n"), "{printed}");
+        assert!(!printed.contains("second"), "{printed}");
+
+        let hours = empty.in_hours().to_string();
+        assert!(!hours.contains("hours"), "{hours}");
+
+        let mut portal = UsageReport::new(&PortalIdentifier::parse("allocator").unwrap());
+        portal.set_report(empty).unwrap();
+        let printed = portal.to_string();
+        assert!(printed.ends_with("Total: 0\n"), "{printed}");
+        assert!(!printed.contains("second"), "{printed}");
     }
 
     /// A report from before units still reads, totals and prints as it did,

@@ -223,6 +223,9 @@ where
 
     // no query should take longer than 60 seconds
     // Use a timeout to prevent deadlocks from failed servers
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    paddington::install_crypto_provider().context("Could not set up TLS")?;
     let client = Client::builder()
         .cookie_provider(Arc::clone(lock.jar()))
         .danger_accept_invalid_certs(should_allow_invalid_certs())
@@ -317,6 +320,9 @@ where
             ));
         }
 
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come first.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
         let client = Client::builder()
             .cookie_provider(Arc::clone(lock.jar()))
             .danger_accept_invalid_certs(should_allow_invalid_certs())
@@ -1255,6 +1261,9 @@ async fn login(
 
     let jar = Arc::new(Jar::default());
 
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    paddington::install_crypto_provider().context("Could not set up TLS")?;
     let client = Client::builder()
         .cookie_provider(Arc::clone(&jar))
         .danger_accept_invalid_certs(should_allow_invalid_certs())

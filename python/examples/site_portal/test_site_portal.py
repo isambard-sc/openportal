@@ -553,6 +553,38 @@ def _run_all() -> None:
     check("get_usage_reports rolls up to the portal", not job.is_error)
     check("...as a UsageReport", type(job.result) is openportal.UsageReport)
 
+    print("\n-- usernames are unique across the site -------------------------")
+
+    # The site chooses usernames; what the contract needs is that
+    # `username.project.portal` names one person. This site makes them unique
+    # across the whole site: the first `jsmith@...` keeps `jsmith`, the next
+    # `jsmith@...` - another institution - gets `jsmith_1`.
+    first = store.username_for("jsmith@ed.ac.uk")
+    second = store.username_for("jsmith@cam.ac.uk")
+    check("the first jsmith keeps the name", first == "jsmith", first)
+    check("...a second jsmith elsewhere gets another", second == "jsmith_1", second)
+    check("...and each keeps theirs", store.username_for("jsmith@ed.ac.uk") == first)
+    check("...whatever the address's case", store.username_for("JSmith@ED.ac.uk") == first)
+    check(
+        "a name an identifier cannot hold is made safe",
+        store.username_for("j.smith+café@ed.ac.uk") == "j-smith-caf-",
+        store.username_for("j.smith+café@ed.ac.uk"),
+    )
+
+    # ...and so two members with the same local part are two people in a report
+    set_usage(
+        LOCAL_PROJECT,
+        {a_day_this_month: {"jsmith@ed.ac.uk": 1.0, "jsmith@cam.ac.uk": 2.0}},
+    )
+    report = site_portal.answer(make_job(f"get_usage_report {AWARD} this_month")).result
+    check(
+        "a report names both, each mapped to their own address",
+        sorted(report.user_mapping.values()) == ["jsmith@cam.ac.uk", "jsmith@ed.ac.uk"]
+        and len(report.users) == 2,
+        f"-> {report.user_mapping}",
+    )
+    set_usage(LOCAL_PROJECT, {a_day_this_month: {LEAD: 12.5}})
+
     print("\n-- is_complete is an operations decision, not a calendar one ----")
 
     # `is_complete` is the allocator's signal that a month is settled and need

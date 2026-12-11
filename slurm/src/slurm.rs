@@ -269,6 +269,9 @@ async fn login(
     assert_not_expired(expires)?;
 
     // create a client
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    paddington::install_crypto_provider().context("Could not set up TLS")?;
     let client = Client::builder()
         .timeout(Duration::from_secs(60))
         .build()
@@ -647,6 +650,9 @@ async fn call_get(
 
     tracing::debug!("Calling function {}", url);
 
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    paddington::install_crypto_provider().context("Could not set up TLS")?;
     let client = Client::builder()
         .timeout(Duration::from_secs(time_left.min(60) as u64))
         .build()
@@ -710,6 +716,9 @@ async fn call_get(
             ));
         }
 
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come first.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
         let client = Client::builder()
             .timeout(Duration::from_secs(time_left.min(60) as u64))
             .build()
@@ -845,6 +854,9 @@ async fn call_post(
 
     tracing::debug!("Calling function {} with payload: {:?}", url, payload);
 
+    // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+    // reqwest is built without a provider of its own, so this must come first.
+    paddington::install_crypto_provider().context("Could not set up TLS")?;
     let client = Client::builder()
         .timeout(Duration::from_secs(time_left.min(60) as u64))
         .build()
@@ -909,6 +921,9 @@ async fn call_post(
             ));
         }
 
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come first.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
         let client = Client::builder()
             .timeout(Duration::from_secs(time_left.min(60) as u64))
             .build()

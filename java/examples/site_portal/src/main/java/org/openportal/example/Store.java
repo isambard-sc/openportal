@@ -8,6 +8,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -414,6 +419,110 @@ public final class Store {
         }
 
         return component;
+    }
+
+    // ---- usernames ---------------------------------------------------------
+
+    /** Room for a {@code _N} suffix within a 64-character identifier component. */
+    private static final int USERNAME_BASE_MAX = 50;
+
+    /**
+     * The name a member would get if it were free: their address's local part,
+     * with anything an identifier cannot hold replaced by {@code -}.
+     */
+    static String usernameBase(String email) {
+        String local = email.split("@", 2)[0];
+        StringBuilder name = new StringBuilder();
+
+        for (int i = 0; i < local.length(); i++) {
+            char c = local.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9')
+                    || c == '_'
+                    || c == '-';
+
+            name.append(ok ? c : '-');
+        }
+
+        // `-` cannot start an identifier component, and an address whose whole
+        // local part sanitises away would leave nothing at all.
+        while (name.length() > 0 && name.charAt(0) == '-') {
+            name.deleteCharAt(0);
+        }
+
+        if (name.length() > USERNAME_BASE_MAX) {
+            name.setLength(USERNAME_BASE_MAX);
+        }
+
+        return name.length() == 0 ? "user" : name.toString();
+    }
+
+    /**
+     * This site's username for a member, allocated the first time it is asked
+     * for and the same ever after.
+     *
+     * <p><b>Choosing usernames is the site's business, not OpenPortal's.</b> What
+     * the contract needs is that a username is unique within a project, so that
+     * {@code username.project.portal} names exactly one person
+     * (site-portal-api.md §4.2). Most sites go further and make usernames unique
+     * across the whole site, and so does this one: the first {@code alice@...}
+     * to appear gets {@code alice}, the next {@code alice@...} - from another
+     * institution - gets {@code alice_1}, and so on. A person on several
+     * projects has the same username on each.
+     *
+     * <p>Taking a name is an exclusive file creation, so two workers can never
+     * both take one: the claim is written in full to a temporary file and then
+     * hard-linked into place, which fails if the name is already there.
+     */
+    public String usernameFor(String email) {
+        String address = email.strip().toLowerCase(Locale.ROOT);
+        Path byEmail = root.resolve("usernames").resolve("by-email").resolve(sha256(address));
+
+        try {
+            if (Files.exists(byEmail)) {
+                return Files.readString(byEmail, StandardCharsets.UTF_8).strip();
+            }
+
+            Path byName = root.resolve("usernames").resolve("by-name");
+            Files.createDirectories(byName);
+
+            String base = usernameBase(address);
+
+            for (int n = 0; ; n++) {
+                String name = n == 0 ? base : base + "_" + n;
+                Path claim = byName.resolve(name);
+                Path temporary = Files.createTempFile(byName, null, ".tmp");
+
+                try {
+                    Files.writeString(temporary, address, StandardCharsets.UTF_8);
+                    Files.createLink(claim, temporary);
+                } catch (FileAlreadyExistsException taken) {
+                    // taken - by someone else, or by another worker for this address
+                    if (!Files.readString(claim, StandardCharsets.UTF_8).strip().equals(address)) {
+                        continue;
+                    }
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+
+                Files.createDirectories(byEmail.getParent());
+                Files.writeString(byEmail, name, StandardCharsets.UTF_8);
+
+                return name;
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
     }
 
     // ---- files -------------------------------------------------------------

@@ -45,6 +45,8 @@ url = {version="2.5.7", features=["serde"]}
 # a local TLS server for the key-exchange tests
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 tokio-rustls = "0.26"
+# the HTTPS client the agents use, built as they build it (no provider of its own)
+reqwest = { version = "0.12.24", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
 
 [lints]
 workspace = true

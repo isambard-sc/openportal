@@ -159,7 +159,12 @@ therefore decided by the proxy:
 | ingress-nginx | With an OpenSSL 3.5+ build, set `ssl-ecdh-curve: "X25519MLKEM768:X25519:prime256v1:secp384r1"` in the controller's ConfigMap |
 | Anything else | If its TLS library supports ML-KEM hybrids and they are enabled |
 
-Each outbound connection logs what it negotiated, e.g.
+The same applies to the HTTPS calls agents make to other services: the Slurm
+REST API, FreeIPA, a bridge's `signal_url` and notification URL, and the Python
+client's calls to the bridge. They use the same TLS provider, so they negotiate
+X25519MLKEM768 as soon as the server they call supports it, and X25519 until then.
+
+Each outbound `wss://` connection logs what it negotiated, e.g.
 `TLS to wss://allocator.example.org:8040/: TLSv1_3 with X25519MLKEM768 key exchange`.
 To check a proxy directly, from a machine with OpenSSL 3.5 or later:
 `openssl s_client -connect <host>:<port> -groups X25519MLKEM768`, which fails if

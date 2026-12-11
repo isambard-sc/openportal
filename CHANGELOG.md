@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `docs/specifications/security-model.md` §2.6 has the details. This changes
   only the TLS layer: OpenPortal's own messages are still protected by the
   pre-shared keys, and no key exchange is added to its protocol.
+- **HTTPS calls offer the post-quantum key exchange too.** The calls agents
+  make to the Slurm REST API, FreeIPA, a bridge's `signal_url` and
+  notification URL, and the Python client's calls to the bridge use the same
+  TLS provider, so each moves to X25519MLKEM768 as soon as the server it calls
+  supports it, and stays on X25519 until then. `ring` is no longer built at
+  all, so nothing can fall back to it, and the Python client no longer aborts
+  the interpreter if its HTTP client cannot be created.
 
 ### Security
 

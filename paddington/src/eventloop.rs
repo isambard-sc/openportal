@@ -211,6 +211,75 @@ mod tls_tests {
             .name()
     }
 
+    /// The agents' HTTPS calls (Slurm REST, FreeIPA, the bridge's signal URL,
+    /// the Python client) go through reqwest, built without a TLS provider of
+    /// its own, so it uses the one installed here. Against a server that offers
+    /// *only* X25519MLKEM768, the request succeeds only if reqwest offered it.
+    #[tokio::test]
+    async fn test_https_client_negotiates_post_quantum() {
+        install_crypto_provider().unwrap();
+
+        let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let cert_der = cert.cert.der().clone();
+        let key_der: PrivateKeyDer<'static> =
+            PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()).into();
+
+        let mut server_provider = default_provider();
+        server_provider.kx_groups = vec![kx_group::X25519MLKEM768];
+
+        let server_config = ServerConfig::builder_with_provider(Arc::new(server_provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert_der.clone()], key_der)
+            .unwrap();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config));
+
+        let server = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut tls = acceptor.accept(tcp).await.unwrap();
+            let group = tls
+                .get_ref()
+                .1
+                .negotiated_key_exchange_group()
+                .unwrap()
+                .name();
+
+            // read the request headers, then answer
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                tls.read_exact(&mut byte).await.unwrap();
+                request.push(byte[0]);
+            }
+            tls.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+            tls.shutdown().await.unwrap();
+            group
+        });
+
+        let client = reqwest::Client::builder()
+            .add_root_certificate(reqwest::Certificate::from_der(&cert_der).unwrap())
+            .build()
+            .unwrap();
+
+        let body = client
+            .get(format!("https://localhost:{}/", port))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+
+        assert_eq!(body, "ok");
+        assert_eq!(server.await.unwrap(), NamedGroup::X25519MLKEM768);
+    }
+
     #[test]
     fn test_provider_prefers_post_quantum() {
         install_crypto_provider().unwrap();

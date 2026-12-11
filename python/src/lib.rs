@@ -123,7 +123,13 @@ where
         // GET requests have no body, so sign with empty slice
         let auth_token = sign_api_call(&config.key, &date, "get", function, &[], Some(&nonce))?;
 
-        let result = reqwest::blocking::Client::new()
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come
+        // first. `Client::new()` would panic, and so abort Python, on failure.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
+        let result = reqwest::blocking::Client::builder()
+            .build()
+            .context("Could not build an HTTP client")?
             .get(url)
             .query(&[("openportal-version", "0.1")])
             .header("Accept", "application/json")
@@ -204,7 +210,13 @@ where
             Some(&nonce),
         )?;
 
-        let result = reqwest::blocking::Client::new()
+        // The aws-lc-rs TLS provider, which offers a post-quantum key exchange -
+        // reqwest is built without a provider of its own, so this must come
+        // first. `Client::new()` would panic, and so abort Python, on failure.
+        paddington::install_crypto_provider().context("Could not set up TLS")?;
+        let result = reqwest::blocking::Client::builder()
+            .build()
+            .context("Could not build an HTTP client")?
             .post(url)
             .query(&[("openportal-version", "0.1")])
             .header("Accept", "application/json")
